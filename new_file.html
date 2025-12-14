@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>粒子爱心动画</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdn.jsdelivr.net/npm/font-awesome@4.7.0/css/font-awesome.min.css" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        heart: {
+                            pink: '#ff2d95',
+                            blue: '#3a86ff'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style type="text/tailwindcss">
+        @layer utilities {
+            .canvas-container {
+                @apply relative w-full h-screen overflow-hidden bg-black;
+            }
+        }
+    </style>
+</head>
+<body class="m-0 p-0">
+    <div class="canvas-container">
+        <canvas id="heartCanvas"></canvas>
+        <div class="absolute bottom-6 left-1/2 transform -translate-x-1/2 text-white text-opacity-70 text-sm">
+            <p>粒子爱心效果 <i class="fa fa-heart text-heart-pink animate-pulse"></i></p>
+        </div>
+    </div>
+
+    <script>
+        // 获取画布元素并设置尺寸
+        const canvas = document.getElementById('heartCanvas');
+        const ctx = canvas.getContext('2d');
+        
+        // 设置画布尺寸为窗口大小
+        function resizeCanvas() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        }
+        
+        resizeCanvas();
+        window.addEventListener('resize', resizeCanvas);
+        
+        // 粒子类
+        class Particle {
+            constructor(x, y, color, isPermanent = false) {
+                this.x = x;
+                this.y = y;
+                this.size = Math.random() * 2 + 1; // 增大粒子尺寸
+                this.color = color;
+                this.speedX = (Math.random() - 0.5) * 1.2; // 降低移动速度
+                this.speedY = (Math.random() - 0.5) * 1.2;
+                this.gravity = 0.02; // 更小的重力
+                this.life = isPermanent ? 600 : Math.random() * 150 + 300; // 基础生命周期约8-12秒
+                this.originalLife = this.life;
+                this.isPermanent = isPermanent; // 标记是否为初始核心粒子
+            }
+            
+            update() {
+                this.speedY += this.gravity;
+                this.x += this.speedX;
+                this.y += this.speedY;
+                
+                // 永久粒子生命周期消耗更慢
+                this.life--;
+            }
+            
+            draw() {
+                ctx.save();
+                const alpha = this.life / this.originalLife;
+                ctx.globalAlpha = alpha;
+                ctx.fillStyle = this.color;
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+            }
+        }
+        
+        // 爱心粒子系统
+        class HeartParticleSystem {
+            constructor() {
+                this.particles = [];
+                this.heartCenterX = canvas.width / 2;
+                this.heartCenterY = canvas.height / 2 - 100;
+                this.maxParticles = 6000; // 更多粒子
+                this.pinkColor = '#ff2d95';
+                this.blueColor = '#3a86ff';
+                this.frameCount = 0;
+                this.totalDuration = 15 * 60; // 总时长约15秒（按60fps计算）
+                this.spawning = true; // 是否还在生成新粒子
+                
+                // 进一步增大爱心尺寸（占屏幕的28%）
+                this.size = Math.min(canvas.width, canvas.height) * 0.28;
+            }
+            
+            // 生成爱心形状的点
+            generateHeartPoints() {
+                const points = [];
+                
+                // 极高密度的点，让爱心更饱满
+                for (let t = 0; t <= Math.PI * 2; t += 0.003) {
+                    const x = 16 * Math.pow(Math.sin(t), 3);
+                    const y = 13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t);
+                    
+                    const pointX = this.heartCenterX + x * this.size / 16 + (Math.random() - 0.5) * 20;
+                    const pointY = this.heartCenterY - y * this.size / 16 + (Math.random() - 0.5) * 20;
+                    
+                    points.push({x: pointX, y: pointY});
+                }
+                
+                return points;
+            }
+            
+            // 初始化粒子
+            init() {
+                const heartPoints = this.generateHeartPoints();
+                
+                // 初始核心粒子（生命周期更长）
+                heartPoints.forEach(point => {
+                    if (this.particles.length < this.maxParticles) {
+                        // 30%的核心粒子设置为更持久
+                        const isPermanent = Math.random() > 0.7;
+                        this.particles.push(new Particle(point.x, point.y, this.pinkColor, isPermanent));
+                    }
+                });
+                
+                // 底部蓝色粒子
+                const baseY = this.heartCenterY + 180;
+                const baseWidth = this.size * 2.5;
+                
+                for (let i = 0; i < 2000; i++) {
+                    if (this.particles.length < this.maxParticles) {
+                        const offsetX = (Math.random() - 0.5) * baseWidth;
+                        const offsetY = Math.random() * 100;
+                        const x = this.heartCenterX + offsetX;
+                        const y = baseY + offsetY;
+                        this.particles.push(new Particle(x, y, this.blueColor));
+                    }
+                }
+            }
+            
+            // 更新所有粒子
+            update() {
+                this.frameCount++;
+                
+                // 前10秒持续生成新粒子，后5秒逐渐停止
+                if (this.frameCount < 10 * 60) {
+                    // 前10秒正常生成
+                    if (this.frameCount % 6 === 0) {
+                        this.addNewParticles(12);
+                    }
+                } else if (this.frameCount < this.totalDuration) {
+                    // 10-15秒逐渐减少生成
+                    const progress = (this.frameCount - 10 * 60) / (5 * 60);
+                    const spawnChance = 1 - progress; // 从100%降到0%
+                    
+                    if (Math.random() < spawnChance && this.frameCount % 6 === 0) {
+                        this.addNewParticles(Math.floor(12 * spawnChance));
+                    }
+                } else {
+                    // 15秒后完全停止生成
+                    this.spawning = false;
+                }
+                
+                // 更新并过滤粒子
+                this.particles = this.particles.filter(particle => {
+                    particle.update();
+                    return particle.life > 0 && 
+                           particle.x > -200 && 
+                           particle.x < canvas.width + 200 && 
+                           particle.y < canvas.height + 200;
+                });
+            }
+            
+            // 添加新粒子
+            addNewParticles(count) {
+                for (let i = 0; i < count; i++) {
+                    if (this.particles.length < this.maxParticles) {
+                        const angle = Math.random() * Math.PI * 2;
+                        const radius = Math.random() * 100 + 70;
+                        const x = this.heartCenterX + Math.cos(angle) * radius;
+                        const y = this.heartCenterY + Math.sin(angle) * radius;
+                        
+                        const color = Math.random() > 0.2 ? this.pinkColor : this.blueColor;
+                        this.particles.push(new Particle(x, y, color));
+                    }
+                }
+            }
+            
+            // 绘制所有粒子
+            draw() {
+                this.particles.forEach(particle => {
+                    particle.draw();
+                });
+            }
+        }
+        
+        // 创建并初始化粒子系统
+        const heartSystem = new HeartParticleSystem();
+        heartSystem.init();
+        
+        // 动画循环
+        function animate() {
+            // 背景透明度调整，让粒子轨迹更明显
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.02)';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            
+            heartSystem.update();
+            heartSystem.draw();
+            
+            // 即使粒子消失也继续循环（可以添加停止条件）
+            requestAnimationFrame(animate);
+        }
+        
+        // 开始动画
+        animate();
+    </script>
+</body>
+</html>
